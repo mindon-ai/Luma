@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Luma</string>
+    <string name="luma_wallpaper_description">Luma animated live wallpaper engine rendering your selected motion artwork.</string>
+    <string name="luma_wallpaper_label">Luma Live Studio</string>
+</resources>

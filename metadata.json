@@ -1,0 +1,6 @@
+{
+  "name": "Luma",
+  "description": "Animated live wallpaper discovery, interactive phone preview, and native Android wallpaper handoff.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
