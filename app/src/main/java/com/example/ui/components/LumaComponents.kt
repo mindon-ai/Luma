@@ -57,6 +57,7 @@ import com.example.model.ApplyTarget
 import com.example.model.WallpaperItem
 import com.example.scene.LumaSceneManager
 import com.example.scene.SceneInteractionState
+import com.example.scene.toSceneDestination
 import com.example.ui.DemoCheckoutTarget
 import com.example.ui.theme.LumaMintContainer
 import com.example.ui.theme.LumaMintFree
@@ -409,7 +410,11 @@ fun ApplyWallpaperSheet(
         ) {
           LumaSceneManager.RenderArtwork(
             wallpaper = wallpaper,
-            interaction = SceneInteractionState(quality = animationQuality),
+            interaction =
+              SceneInteractionState(
+                destination = selectedTarget.toSceneDestination(),
+                quality = animationQuality,
+              ),
             preferRiveIfReady = preferRiveIfReady,
             modifier = Modifier.fillMaxSize(),
           )

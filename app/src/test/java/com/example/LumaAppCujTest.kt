@@ -178,8 +178,13 @@ class LumaAppCujTest {
     val status = LumaSceneManager.inspectRiveStatus(context)
     assertFalse(status.assetBundledInApp)
     assertFalse(status.isRiveRenderingActive)
-    assertTrue(status.expectedExternalPath.endsWith("animated-wallpapers.riv"))
-    assertEquals("app/src/main/assets/animated-wallpapers.riv", status.targetAndroidAssetPath)
+    assertEquals(
+      "C:\\Users\\ElMotaz Billah\\Documents\\Codex\\2026-12-16\\your-goal-today-is-to-control\\outputs\\Stillwater-Tidal-Garden-v2.riv",
+      status.expectedExternalPath,
+    )
+    assertEquals("app/src/main/assets/Stillwater-Tidal-Garden-v2.riv", status.targetAndroidAssetPath)
+    assertTrue(status.statusSummary.contains("Stillwater-Tidal-Garden-v2.riv"))
+    assertTrue(status.statusSummary.contains("Compose Canvas fallback is active"))
     composeTestRule.onNodeWithTag("discover_search_field").assertIsDisplayed()
   }
 }

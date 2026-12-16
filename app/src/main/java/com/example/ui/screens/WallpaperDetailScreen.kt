@@ -247,7 +247,7 @@ fun WallpaperDetailScreen(
             }
             Text(
               text =
-                "Scene target: ${wallpaper.riveArtboardName} (${wallpaper.riveStateMachineName}) · Rendering via Compose Canvas fallback",
+                "Scene contract: ${wallpaper.riveArtboardName} (${wallpaper.riveStateMachineName}) · Rive v2 pending, Compose Canvas fallback active",
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

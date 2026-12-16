@@ -51,8 +51,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -62,15 +62,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.model.ApplyTarget
 import com.example.model.ClockStyle
 import com.example.model.UserPreferencesState
 import com.example.model.WallpaperItem
 import com.example.scene.LumaSceneManager
+import com.example.scene.PreviewTouchEvent
+import com.example.scene.SceneHostVisibility
 import com.example.scene.SceneInteractionState
+import com.example.scene.SceneTouchParallaxInputs
+import com.example.scene.toSceneDestination
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.OutfitFamily
 import com.example.ui.theme.PlusJakartaFamily
@@ -80,6 +90,7 @@ import kotlinx.coroutines.launch
 fun PhonePreviewScreen(
   wallpaper: WallpaperItem,
   preferences: UserPreferencesState,
+  selectedDestination: ApplyTarget = ApplyTarget.BOTH,
   onClockStyleChange: (ClockStyle) -> Unit,
   onShowIconsChange: (Boolean) -> Unit,
   onBrightnessChange: (Float) -> Unit,
@@ -89,50 +100,111 @@ fun PhonePreviewScreen(
 ) {
   BackHandler(onBack = onBack)
 
-  var touchOffsetX by remember { mutableFloatStateOf(0f) }
-  var touchOffsetY by remember { mutableFloatStateOf(0f) }
+  var previewSize by remember { mutableStateOf(IntSize(1, 1)) }
+  var touchParallax by remember(wallpaper.id) { mutableStateOf(SceneTouchParallaxInputs()) }
+  var hostVisibility by remember { mutableStateOf(SceneHostVisibility.VISIBLE) }
   var showControlsPanel by remember { mutableStateOf(true) }
   val pulseAnim = remember { Animatable(0f) }
   val scope = rememberCoroutineScope()
   val hasAccess = preferences.hasAccess(wallpaper)
+  val lifecycleOwner = LocalLifecycleOwner.current
+
+  DisposableEffect(lifecycleOwner) {
+    hostVisibility =
+      if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+        SceneHostVisibility.VISIBLE
+      } else {
+        SceneHostVisibility.HIDDEN
+      }
+    val observer = LifecycleEventObserver { _, event ->
+      when (event) {
+        Lifecycle.Event.ON_RESUME -> hostVisibility = SceneHostVisibility.VISIBLE
+        Lifecycle.Event.ON_PAUSE,
+        Lifecycle.Event.ON_STOP -> hostVisibility = SceneHostVisibility.HIDDEN
+        else -> Unit
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+  }
+
+  fun normalizeX(rawX: Float): Float =
+    (rawX / previewSize.width.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+
+  fun normalizeY(rawY: Float): Float =
+    (rawY / previewSize.height.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
 
   Box(
     modifier =
       modifier
         .fillMaxSize()
         .background(Color.Black)
+        .onSizeChanged { previewSize = it }
         .pointerInput(wallpaper.id) {
-          detectTapGestures {
-            scope.launch {
-              pulseAnim.snapTo(0.02f)
-              pulseAnim.animateTo(1f, tween(700))
-              pulseAnim.snapTo(0f)
-            }
-          }
+          detectTapGestures(
+            onPress = { offset ->
+              touchParallax =
+                LumaSceneManager.reduceTouchEvent(
+                  touchParallax,
+                  PreviewTouchEvent.Down(normalizeX(offset.x), normalizeY(offset.y)),
+                )
+              tryAwaitRelease()
+              touchParallax = LumaSceneManager.reduceTouchEvent(touchParallax, PreviewTouchEvent.Up)
+            },
+            onTap = { offset ->
+              touchParallax =
+                LumaSceneManager.reduceTouchEvent(
+                  touchParallax,
+                  PreviewTouchEvent.Tap(normalizeX(offset.x), normalizeY(offset.y)),
+                )
+              scope.launch {
+                pulseAnim.snapTo(0.02f)
+                pulseAnim.animateTo(1f, tween(700))
+                pulseAnim.snapTo(0f)
+              }
+            },
+          )
         }
         .pointerInput(wallpaper.id) {
           detectDragGestures(
+            onDragStart = { offset ->
+              touchParallax =
+                LumaSceneManager.reduceTouchEvent(
+                  touchParallax,
+                  PreviewTouchEvent.Down(normalizeX(offset.x), normalizeY(offset.y)),
+                )
+            },
             onDrag = { change, dragAmount ->
               change.consume()
-              touchOffsetX = (touchOffsetX + dragAmount.x / 400f).coerceIn(-0.8f, 0.8f)
-              touchOffsetY = (touchOffsetY + dragAmount.y / 400f).coerceIn(-0.8f, 0.8f)
+              touchParallax =
+                LumaSceneManager.reduceTouchEvent(
+                  touchParallax,
+                  PreviewTouchEvent.Move(
+                    normalizedX = normalizeX(change.position.x),
+                    normalizedY = normalizeY(change.position.y),
+                    deltaX = dragAmount.x / 400f,
+                    deltaY = dragAmount.y / 400f,
+                  ),
+                )
             },
             onDragEnd = {
-              touchOffsetX *= 0.4f
-              touchOffsetY *= 0.4f
+              touchParallax = LumaSceneManager.reduceTouchEvent(touchParallax, PreviewTouchEvent.Up)
+            },
+            onDragCancel = {
+              touchParallax = LumaSceneManager.reduceTouchEvent(touchParallax, PreviewTouchEvent.Up)
             },
           )
         }
         .testTag("phone_preview_surface")
   ) {
-    // 1. Edge-to-edge pure animated wallpaper artwork
+    // 1. Edge-to-edge pure animated wallpaper artwork (typed host contract only; overlays remain outside)
     LumaSceneManager.RenderArtwork(
       wallpaper = wallpaper,
       interaction =
         SceneInteractionState(
-          touchOffsetX = touchOffsetX,
-          touchOffsetY = touchOffsetY,
-          pulseProgress = pulseAnim.value,
+          touchParallax = touchParallax.copy(pulseProgress = pulseAnim.value),
+          hostVisibility = hostVisibility,
+          destination = selectedDestination.toSceneDestination(),
           brightness = preferences.previewBrightness,
           quality = preferences.animationQuality,
         ),

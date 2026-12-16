@@ -270,6 +270,7 @@ fun LumaApp(viewModel: LumaViewModel) {
               PhonePreviewScreen(
                 wallpaper = wallpaper,
                 preferences = preferences,
+                selectedDestination = applyTarget,
                 onClockStyleChange = viewModel::setPreviewClockStyle,
                 onShowIconsChange = viewModel::setPreviewShowIcons,
                 onBrightnessChange = viewModel::setPreviewBrightness,

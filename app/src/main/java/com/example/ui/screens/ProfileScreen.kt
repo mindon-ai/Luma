@@ -365,7 +365,9 @@ fun ProfileScreen(
               shape = CircleShape,
             ) {
               Text(
-                text = if (riveStatus.isRiveRenderingActive) "RIVE ACTIVE" else "FALLBACK ACTIVE",
+                text =
+                  if (riveStatus.isRiveRenderingActive) "RIVE ACTIVE"
+                  else "RIVE PENDING · FALLBACK ACTIVE",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -378,12 +380,12 @@ fun ProfileScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
           Text(
-            text = "Expected source: ${riveStatus.expectedExternalPath}",
+            text = "Expected v2 source: ${riveStatus.expectedExternalPath}",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.primary,
           )
           Text(
-            text = "Android target: ${riveStatus.targetAndroidAssetPath}",
+            text = "Android asset target: ${riveStatus.targetAndroidAssetPath}",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -393,7 +395,7 @@ fun ProfileScreen(
             verticalAlignment = Alignment.CenterVertically,
           ) {
             Text(
-              text = "Prefer .riv once Rive renderer is wired",
+              text = "Prefer .riv once v2 export & Rive renderer are wired",
               style = MaterialTheme.typography.bodyMedium,
               modifier = Modifier.weight(1f),
             )

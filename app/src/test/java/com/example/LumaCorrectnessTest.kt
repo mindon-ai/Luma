@@ -23,9 +23,17 @@ import com.example.data.LumaPreferencesRepository
 import com.example.data.WallpaperCatalog
 import com.example.model.AnimationQuality
 import com.example.model.ApplyTarget
+import com.example.model.UserPreferencesState
 import com.example.scene.LumaSceneManager
+import com.example.scene.PreviewTouchEvent
+import com.example.scene.SceneDestination
+import com.example.scene.SceneHostVisibility
+import com.example.scene.SceneInteractionState
+import com.example.scene.SceneTouchParallaxInputs
+import com.example.scene.toSceneDestination
 import com.example.ui.LumaViewModel
 import com.example.ui.components.ApplyWallpaperSheet
+import com.example.ui.screens.ProfileScreen
 import com.example.ui.theme.LumaTheme
 import com.example.wallpaper.ApplyHandoffOutcome
 import com.example.wallpaper.LiveWallpaperCapability
@@ -78,19 +86,123 @@ class LumaCorrectnessTest {
   @Test
   fun riveStatus_remainsPendingWithFallbackActiveEvenIfAssetAndClassExist() {
     assertFalse(LumaSceneManager.IS_RIVE_RENDERER_WIRED)
+    assertEquals(
+      "C:\\Users\\ElMotaz Billah\\Documents\\Codex\\2026-12-16\\your-goal-today-is-to-control\\outputs\\Stillwater-Tidal-Garden-v2.riv",
+      LumaSceneManager.EXPECTED_EXTERNAL_RIV_PATH,
+    )
+    assertEquals(
+      "app/src/main/assets/Stillwater-Tidal-Garden-v2.riv",
+      LumaSceneManager.TARGET_ANDROID_ASSET_PATH,
+    )
 
     val bothPresent = LumaSceneManager.inspectRiveStatus(assetBundled = true, runtimeLinked = true)
     assertFalse(bothPresent.isRiveRenderingActive)
+    assertTrue(bothPresent.statusSummary.contains("Stillwater-Tidal-Garden-v2.riv"))
     assertTrue(bothPresent.statusSummary.contains("pending", ignoreCase = true))
     assertTrue(bothPresent.statusSummary.contains("Compose Canvas fallback is active", ignoreCase = true))
 
     val assetOnly = LumaSceneManager.inspectRiveStatus(assetBundled = true, runtimeLinked = false)
     assertFalse(assetOnly.isRiveRenderingActive)
+    assertTrue(assetOnly.statusSummary.contains("Stillwater-Tidal-Garden-v2.riv"))
     assertTrue(assetOnly.statusSummary.contains("pending", ignoreCase = true))
 
     val neither = LumaSceneManager.inspectRiveStatus(assetBundled = false, runtimeLinked = false)
     assertFalse(neither.isRiveRenderingActive)
+    assertTrue(neither.statusSummary.contains("Stillwater-Tidal-Garden-v2.riv"))
+    assertTrue(neither.statusSummary.contains("v1 background-only", ignoreCase = true))
     assertTrue(neither.statusSummary.contains("Compose Canvas fallback is active", ignoreCase = true))
+  }
+
+  @Test
+  fun sceneRuntimeContract_mapsTouchParallaxVisibilityAndDestinationState() {
+    val wallpaper = WallpaperCatalog.findById("abyssal_tide")
+
+    // Touch events reduce cleanly into clamped normalized touch & parallax inputs
+    val down = LumaSceneManager.reduceTouchEvent(SceneTouchParallaxInputs(), PreviewTouchEvent.Down(1.4f, -0.2f))
+    assertEquals(1f, down.normalizedTouchX, 0.001f)
+    assertEquals(0f, down.normalizedTouchY, 0.001f)
+    assertTrue(down.isPointerPressed)
+
+    val moved =
+      LumaSceneManager.reduceTouchEvent(
+        down,
+        PreviewTouchEvent.Move(normalizedX = 0.72f, normalizedY = 0.35f, deltaX = 1.5f, deltaY = -0.25f),
+      )
+    assertEquals(0.72f, moved.normalizedTouchX, 0.001f)
+    assertEquals(0.35f, moved.normalizedTouchY, 0.001f)
+    assertEquals(0.8f, moved.parallaxOffsetX, 0.001f)
+    assertEquals(-0.25f, moved.parallaxOffsetY, 0.001f)
+
+    val released = LumaSceneManager.reduceTouchEvent(moved, PreviewTouchEvent.Up)
+    assertFalse(released.isPointerPressed)
+    assertEquals(0.32f, released.parallaxOffsetX, 0.001f)
+
+    val tapped = LumaSceneManager.reduceTouchEvent(released, PreviewTouchEvent.Tap(0.4f, 0.6f))
+    assertEquals(0.4f, tapped.normalizedTouchX, 0.001f)
+    assertEquals(0.6f, tapped.normalizedTouchY, 0.001f)
+
+    // Host visibility & destination state flow into the semantic contract
+    val homeHiddenContract =
+      LumaSceneManager.buildRuntimeContract(
+        wallpaper = wallpaper,
+        interaction =
+          SceneInteractionState(
+            touchParallax = tapped,
+            hostVisibility = SceneHostVisibility.HIDDEN,
+            destination = ApplyTarget.HOME_SCREEN.toSceneDestination(),
+            brightness = 0.75f,
+            quality = AnimationQuality.ULTRA,
+          ),
+      )
+    assertEquals("Stillwater-Tidal-Garden-v2.riv", homeHiddenContract.targetAssetFileName)
+    assertEquals(SceneHostVisibility.HIDDEN, homeHiddenContract.hostVisibility)
+    assertEquals(SceneDestination.HOME_SCREEN, homeHiddenContract.destination)
+    assertFalse(homeHiddenContract.shouldAnimate)
+    assertFalse(homeHiddenContract.isRiveRenderingActive)
+
+    val lockVisibleContract =
+      LumaSceneManager.buildRuntimeContract(
+        wallpaper = wallpaper,
+        interaction =
+          SceneInteractionState(
+            touchParallax = tapped,
+            hostVisibility = SceneHostVisibility.VISIBLE,
+            destination = ApplyTarget.LOCK_SCREEN.toSceneDestination(),
+          ),
+      )
+    assertEquals(SceneDestination.LOCK_SCREEN, lockVisibleContract.destination)
+    assertTrue(lockVisibleContract.shouldAnimate)
+
+    assertEquals(SceneDestination.BOTH, ApplyTarget.BOTH.toSceneDestination())
+  }
+
+  @Test
+  fun profileScreen_displaysPendingV2RiveStatusAndFallbackBadge() {
+    composeRule.setContent {
+      LumaTheme {
+        ProfileScreen(
+          preferences = UserPreferencesState(isLoaded = true, onboardingCompleted = true),
+          onSelectThemeMode = {},
+          onSelectAnimationQuality = {},
+          onToggleNotifications = {},
+          onTogglePreferRive = {},
+          onOpenSubscriptionCheckout = {},
+          onResetDemoEntitlements = {},
+          onReplayOnboarding = {},
+        )
+      }
+    }
+
+    composeRule.onNodeWithTag("profile_rive_status_card").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithText("RIVE PENDING · FALLBACK ACTIVE").assertIsDisplayed()
+    composeRule
+      .onNodeWithText(
+        "Expected v2 source: C:\\Users\\ElMotaz Billah\\Documents\\Codex\\2026-12-16\\your-goal-today-is-to-control\\outputs\\Stillwater-Tidal-Garden-v2.riv"
+      )
+      .assertIsDisplayed()
+    composeRule
+      .onNodeWithText("Android asset target: app/src/main/assets/Stillwater-Tidal-Garden-v2.riv")
+      .assertIsDisplayed()
   }
 
   @Suppress("DEPRECATION")

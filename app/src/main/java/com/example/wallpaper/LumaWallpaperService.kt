@@ -1,5 +1,6 @@
 package com.example.wallpaper
 
+import android.app.WallpaperManager
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -18,6 +19,13 @@ import com.example.data.WallpaperCatalog
 import com.example.data.lumaDataStore
 import com.example.model.AnimationQuality
 import com.example.model.WallpaperItem
+import com.example.scene.LumaSceneManager
+import com.example.scene.PreviewTouchEvent
+import com.example.scene.SceneDestination
+import com.example.scene.SceneHostVisibility
+import com.example.scene.SceneInteractionState
+import com.example.scene.SceneRuntimeContract
+import com.example.scene.SceneTouchParallaxInputs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -43,8 +51,7 @@ class LumaWallpaperService : WallpaperService() {
     private var visible = false
     private var startTimeMs = System.currentTimeMillis()
     private var xOffsetFactor = 0f
-    private var touchX = 0f
-    private var touchY = 0f
+    private var touchParallax = SceneTouchParallaxInputs()
     private var pulseStartMs = 0L
 
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -61,6 +68,45 @@ class LumaWallpaperService : WallpaperService() {
           }
         }
       }
+
+    private fun resolveHostDestination(): SceneDestination {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        val flags = wallpaperFlags
+        val hasHome = (flags and WallpaperManager.FLAG_SYSTEM) != 0
+        val hasLock = (flags and WallpaperManager.FLAG_LOCK) != 0
+        return when {
+          hasHome && !hasLock -> SceneDestination.HOME_SCREEN
+          hasLock && !hasHome -> SceneDestination.LOCK_SCREEN
+          else -> SceneDestination.BOTH
+        }
+      }
+      return SceneDestination.BOTH
+    }
+
+    private fun currentRuntimeContract(): SceneRuntimeContract {
+      val pulseAge =
+        if (pulseStartMs > 0L) ((System.currentTimeMillis() - pulseStartMs) / 900f).coerceIn(0f, 1f)
+        else 0f
+      val combinedParallaxX =
+        ((touchParallax.normalizedTouchX - 0.5f) + xOffsetFactor * 0.4f).coerceIn(-0.8f, 0.8f)
+      val combinedParallaxY = (touchParallax.normalizedTouchY - 0.5f).coerceIn(-0.8f, 0.8f)
+      return LumaSceneManager.buildRuntimeContract(
+        wallpaper = activeWallpaper,
+        interaction =
+          SceneInteractionState(
+            touchParallax =
+              touchParallax.copy(
+                parallaxOffsetX = combinedParallaxX,
+                parallaxOffsetY = combinedParallaxY,
+                pulseProgress = pulseAge,
+              ),
+            hostVisibility =
+              if (visible) SceneHostVisibility.VISIBLE else SceneHostVisibility.HIDDEN,
+            destination = resolveHostDestination(),
+            quality = quality,
+          ),
+      )
+    }
 
     override fun onCreate(surfaceHolder: SurfaceHolder?) {
       super.onCreate(surfaceHolder)
@@ -101,10 +147,27 @@ class LumaWallpaperService : WallpaperService() {
       if (event != null) {
         val frame = surfaceHolder.surfaceFrame
         if (frame.width() > 0 && frame.height() > 0) {
-          touchX = ((event.x / frame.width()) - 0.5f).coerceIn(-0.5f, 0.5f)
-          touchY = ((event.y / frame.height()) - 0.5f).coerceIn(-0.5f, 0.5f)
-          if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            pulseStartMs = System.currentTimeMillis()
+          val nx = (event.x / frame.width()).coerceIn(0f, 1f)
+          val ny = (event.y / frame.height()).coerceIn(0f, 1f)
+          val previewEvent =
+            when (event.actionMasked) {
+              MotionEvent.ACTION_DOWN -> {
+                pulseStartMs = System.currentTimeMillis()
+                PreviewTouchEvent.Down(nx, ny)
+              }
+              MotionEvent.ACTION_MOVE ->
+                PreviewTouchEvent.Move(
+                  normalizedX = nx,
+                  normalizedY = ny,
+                  deltaX = 0f,
+                  deltaY = 0f,
+                )
+              MotionEvent.ACTION_UP,
+              MotionEvent.ACTION_CANCEL -> PreviewTouchEvent.Up
+              else -> null
+            }
+          if (previewEvent != null) {
+            touchParallax = LumaSceneManager.reduceTouchEvent(touchParallax, previewEvent)
           }
         }
       }
@@ -168,8 +231,9 @@ class LumaWallpaperService : WallpaperService() {
       bgPaint.shader = LinearGradient(0f, 0f, w, h, intArrayOf(c0, c1, c0), null, Shader.TileMode.CLAMP)
       canvas.drawRect(0f, 0f, w, h, bgPaint)
 
-      val px = (touchX + xOffsetFactor * 0.4f) * w * 0.1f
-      val py = touchY * h * 0.1f
+      val contract = currentRuntimeContract()
+      val px = contract.touchParallax.parallaxOffsetX * w * 0.1f
+      val py = contract.touchParallax.parallaxOffsetY * h * 0.1f
 
       val orb1X = w * (0.34f + 0.16f * sin(angle)) + px
       val orb1Y = h * (0.36f + 0.08f * cos(angle)) + py
