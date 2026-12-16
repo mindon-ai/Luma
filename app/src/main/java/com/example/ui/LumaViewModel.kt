@@ -16,8 +16,11 @@ import com.example.model.ClockStyle
 import com.example.model.Mood
 import com.example.model.UserPreferencesState
 import com.example.model.WallpaperItem
+import android.content.Intent
 import com.example.wallpaper.ApplyHandoffOutcome
 import com.example.wallpaper.LiveWallpaperCapability
+import com.example.wallpaper.PickerLaunchMode
+import com.example.wallpaper.ResolvedPickerLaunch
 import com.example.wallpaper.WallpaperApplyHelper
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -78,6 +81,12 @@ class LumaViewModel(
 
   private val _applyHandoffOutcome = MutableStateFlow<ApplyHandoffOutcome>(ApplyHandoffOutcome.Idle)
   val applyHandoffOutcome: StateFlow<ApplyHandoffOutcome> = _applyHandoffOutcome.asStateFlow()
+
+  private val _isPreparingHandoff = MutableStateFlow(false)
+  val isPreparingHandoff: StateFlow<Boolean> = _isPreparingHandoff.asStateFlow()
+
+  private val _pendingPickerMode = MutableStateFlow<PickerLaunchMode?>(null)
+  val pendingPickerMode: StateFlow<PickerLaunchMode?> = _pendingPickerMode.asStateFlow()
 
   private val _statusBanner = MutableStateFlow<String?>(null)
   val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
@@ -219,11 +228,46 @@ class LumaViewModel(
 
   fun resetApplyOutcome() {
     _applyHandoffOutcome.value = ApplyHandoffOutcome.Idle
+    _pendingPickerMode.value = null
+    _isPreparingHandoff.value = false
   }
 
-  fun prepareWallpaperForHandoff(wallpaperId: String) {
+  fun launchWallpaperHandoff(
+    wallpaperId: String,
+    capability: LiveWallpaperCapability,
+    resolvedLaunch: ResolvedPickerLaunch?,
+    onReadyToLaunch: (Intent) -> Unit,
+  ) {
+    if (_isPreparingHandoff.value) return
+    if (resolvedLaunch == null || !capability.isSetAllowed) {
+      reportUnsupportedHandoff(capability)
+      return
+    }
+
     viewModelScope.launch {
-      repository.setActiveWallpaperId(wallpaperId)
+      _isPreparingHandoff.value = true
+      try {
+        repository.setActiveWallpaperId(wallpaperId)
+      } catch (_: Throwable) {
+        _pendingPickerMode.value = null
+        _isPreparingHandoff.value = false
+        _applyHandoffOutcome.value =
+          ApplyHandoffOutcome.UnsupportedOrBlocked(
+            reason = "Couldn't save your selected scene before opening Android's wallpaper picker.",
+            actionableHint = "Try again, or check available device storage before retrying.",
+          )
+        return@launch
+      }
+
+      _pendingPickerMode.value = resolvedLaunch.mode
+      try {
+        onReadyToLaunch(resolvedLaunch.intent)
+      } catch (_: Throwable) {
+        _pendingPickerMode.value = null
+        reportUnsupportedHandoff(capability)
+      } finally {
+        _isPreparingHandoff.value = false
+      }
     }
   }
 
@@ -232,11 +276,16 @@ class LumaViewModel(
   }
 
   fun reportPickerResult(resultOk: Boolean, target: ApplyTarget) {
+    val launchedMode = _pendingPickerMode.value
+    _pendingPickerMode.value = null
     _applyHandoffOutcome.value =
       if (resultOk) {
-        ApplyHandoffOutcome.HandoffConfirmedByPicker(target.label)
+        ApplyHandoffOutcome.PickerReturnedOk(
+          launchMode = launchedMode ?: PickerLaunchMode.DIRECT_COMPONENT,
+          requestedTarget = target,
+        )
       } else {
-        ApplyHandoffOutcome.PickerCancelledByUser
+        ApplyHandoffOutcome.PickerCancelledByUser(launchMode = launchedMode)
       }
   }
 

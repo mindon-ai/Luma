@@ -62,6 +62,7 @@ import com.example.ui.theme.LumaMintContainer
 import com.example.ui.theme.LumaMintFree
 import com.example.wallpaper.ApplyHandoffOutcome
 import com.example.wallpaper.LiveWallpaperCapability
+import com.example.wallpaper.PickerLaunchMode
 
 @Composable
 fun AccessBadge(
@@ -373,6 +374,7 @@ fun ApplyWallpaperSheet(
   selectedTarget: ApplyTarget,
   capability: LiveWallpaperCapability,
   outcome: ApplyHandoffOutcome,
+  isPreparingHandoff: Boolean = false,
   animationQuality: AnimationQuality,
   preferRiveIfReady: Boolean,
   onSelectTarget: (ApplyTarget) -> Unit,
@@ -492,25 +494,37 @@ fun ApplyWallpaperSheet(
       }
 
       when (outcome) {
-        is ApplyHandoffOutcome.HandoffConfirmedByPicker -> {
+        is ApplyHandoffOutcome.PickerReturnedOk -> {
+          val isGlobalChooser = outcome.launchMode == PickerLaunchMode.GLOBAL_CHOOSER
           OutcomeBanner(
             icon = Icons.Rounded.CheckCircle,
             containerColor = LumaMintContainer,
             contentColor = LumaMintFree,
-            title = "System picker confirmed (${outcome.targetLabel})",
+            title =
+              if (isGlobalChooser) "Android live wallpaper chooser returned OK"
+              else "Android wallpaper preview returned OK",
             message =
-              "Android's wallpaper picker returned OK and Luma Live Studio is set to render \"${wallpaper.title}\".",
+              if (isGlobalChooser) {
+                "Android's global live wallpaper chooser returned successfully, and \"${wallpaper.title}\" was saved for Luma Live Studio. Because the global chooser lists all installed live wallpapers, Android does not confirm whether \"Luma Live Studio\" or Home/Lock placement was chosen—check your device wallpaper to verify."
+              } else {
+                "The targeted wallpaper preview returned successfully, and \"${wallpaper.title}\" was saved for Luma Live Studio. Android does not report whether Home screen, Lock screen, or both was chosen (you requested ${outcome.requestedTarget.label})—check your device wallpaper to verify."
+              },
             tag = "apply_outcome_confirmed",
           )
         }
-        ApplyHandoffOutcome.PickerCancelledByUser -> {
+        is ApplyHandoffOutcome.PickerCancelledByUser -> {
+          val isGlobalChooser = outcome.launchMode == PickerLaunchMode.GLOBAL_CHOOSER
           OutcomeBanner(
             icon = Icons.Rounded.Info,
             containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
             contentColor = MaterialTheme.colorScheme.onSurface,
-            title = "Picker closed without applying",
+            title = "Picker closed without confirming",
             message =
-              "You exited Android's wallpaper picker before confirming, so your device wallpaper was not changed.",
+              if (isGlobalChooser) {
+                "You exited Android's live wallpaper chooser without returning a confirmation. Check your device wallpaper if you already changed it inside the chooser."
+              } else {
+                "You exited Android's wallpaper preview before confirming, so your device wallpaper was not changed."
+              },
             tag = "apply_outcome_cancelled",
           )
         }
@@ -539,6 +553,7 @@ fun ApplyWallpaperSheet(
         }
         Button(
           onClick = onLaunchPicker,
+          enabled = !isPreparingHandoff,
           colors =
             ButtonDefaults.buttonColors(
               containerColor = MaterialTheme.colorScheme.primary,
@@ -552,7 +567,7 @@ fun ApplyWallpaperSheet(
             modifier = Modifier.size(18.dp),
           )
           Spacer(modifier = Modifier.width(8.dp))
-          Text("Open System Picker")
+          Text(if (isPreparingHandoff) "Saving Scene…" else "Open System Picker")
         }
       }
     }

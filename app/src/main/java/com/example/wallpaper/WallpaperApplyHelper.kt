@@ -6,6 +6,17 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import com.example.model.ApplyTarget
+
+enum class PickerLaunchMode {
+  DIRECT_COMPONENT,
+  GLOBAL_CHOOSER,
+}
+
+data class ResolvedPickerLaunch(
+  val intent: Intent,
+  val mode: PickerLaunchMode,
+)
 
 data class LiveWallpaperCapability(
   val isSupported: Boolean,
@@ -17,9 +28,20 @@ data class LiveWallpaperCapability(
 
 sealed interface ApplyHandoffOutcome {
   data object Idle : ApplyHandoffOutcome
-  data class HandoffConfirmedByPicker(val targetLabel: String) : ApplyHandoffOutcome
-  data object PickerCancelledByUser : ApplyHandoffOutcome
-  data class UnsupportedOrBlocked(val reason: String, val actionableHint: String) : ApplyHandoffOutcome
+
+  data class PickerReturnedOk(
+    val launchMode: PickerLaunchMode,
+    val requestedTarget: ApplyTarget,
+  ) : ApplyHandoffOutcome
+
+  data class PickerCancelledByUser(
+    val launchMode: PickerLaunchMode? = null,
+  ) : ApplyHandoffOutcome
+
+  data class UnsupportedOrBlocked(
+    val reason: String,
+    val actionableHint: String,
+  ) : ApplyHandoffOutcome
 }
 
 object WallpaperApplyHelper {
@@ -42,9 +64,9 @@ object WallpaperApplyHelper {
         !hasFeature && !hasDirect && !hasChooser ->
           "Live wallpaper host is unavailable on this Android build or emulator."
         hasDirect ->
-          "Ready for Android live wallpaper handoff. The system wallpaper picker will open so you can preview and choose Home screen or Home & Lock screen."
+          "Targeted live wallpaper preview is available. Android's system picker will open so you can review and choose your placement."
         hasChooser ->
-          "Direct component preview is unavailable on this ROM; Android's live wallpaper chooser can still be opened so you can select \"Luma Live Studio\"."
+          "Direct component preview is unavailable on this ROM; Android's global live wallpaper chooser can still be opened so you can select \"Luma Live Studio\" manually."
         else ->
           "No Android live wallpaper picker activity responded on this device."
       }
@@ -67,15 +89,17 @@ object WallpaperApplyHelper {
     }
   }
 
-  fun resolveLaunchIntent(context: Context): Intent? {
+  fun resolveLaunch(context: Context): ResolvedPickerLaunch? {
     val direct = buildDirectLiveWallpaperIntent(context)
     if (context.packageManager.resolveActivity(direct, 0) != null) {
-      return direct
+      return ResolvedPickerLaunch(intent = direct, mode = PickerLaunchMode.DIRECT_COMPONENT)
     }
     val chooser = Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER)
     if (context.packageManager.resolveActivity(chooser, 0) != null) {
-      return chooser
+      return ResolvedPickerLaunch(intent = chooser, mode = PickerLaunchMode.GLOBAL_CHOOSER)
     }
     return null
   }
+
+  fun resolveLaunchIntent(context: Context): Intent? = resolveLaunch(context)?.intent
 }

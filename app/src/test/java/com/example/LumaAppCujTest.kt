@@ -162,7 +162,7 @@ class LumaAppCujTest {
     composeTestRule.onNodeWithTag("profile_rive_status_card").performScrollTo().assertIsDisplayed()
     composeTestRule.onNodeWithTag("profile_reset_demo_button").performScrollTo().performClick()
     composeTestRule.waitUntil(timeoutMillis = 5_000) {
-      composeTestRule.onAllNodesWithTag("profile_subscribe_button").fetchSemanticsNodes().isNotEmpty()
+      composeTestRule.onAllNodesWithTag("profile_reset_demo_button").fetchSemanticsNodes().isEmpty()
     }
 
     val prefsAfterReset = runBlocking { repo.userPreferencesFlow.first() }

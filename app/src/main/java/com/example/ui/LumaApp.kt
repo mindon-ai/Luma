@@ -87,6 +87,7 @@ fun LumaApp(viewModel: LumaViewModel) {
   val checkoutTarget by viewModel.checkoutTarget.collectAsStateWithLifecycle()
   val applyTarget by viewModel.applyTarget.collectAsStateWithLifecycle()
   val applyOutcome by viewModel.applyHandoffOutcome.collectAsStateWithLifecycle()
+  val isPreparingHandoff by viewModel.isPreparingHandoff.collectAsStateWithLifecycle()
   val statusBanner by viewModel.statusBanner.collectAsStateWithLifecycle()
 
   LumaTheme(themeMode = preferences.themeMode) {
@@ -305,21 +306,18 @@ fun LumaApp(viewModel: LumaViewModel) {
           selectedTarget = applyTarget,
           capability = capability,
           outcome = applyOutcome,
+          isPreparingHandoff = isPreparingHandoff,
           animationQuality = preferences.animationQuality,
           preferRiveIfReady = preferences.preferRiveRenderer,
           onSelectTarget = viewModel::selectApplyTarget,
           onLaunchPicker = {
-            viewModel.prepareWallpaperForHandoff(sheetWallpaper.id)
-            val intent = WallpaperApplyHelper.resolveLaunchIntent(context)
-            if (intent != null && capability.isSetAllowed) {
-              try {
-                wallpaperPickerLauncher.launch(intent)
-              } catch (_: Throwable) {
-                viewModel.reportUnsupportedHandoff(capability)
-              }
-            } else {
-              viewModel.reportUnsupportedHandoff(capability)
-            }
+            val resolvedLaunch = WallpaperApplyHelper.resolveLaunch(context)
+            viewModel.launchWallpaperHandoff(
+              wallpaperId = sheetWallpaper.id,
+              capability = capability,
+              resolvedLaunch = resolvedLaunch,
+              onReadyToLaunch = { intent -> wallpaperPickerLauncher.launch(intent) },
+            )
           },
           onDismiss = {
             applySheetWallpaper = null

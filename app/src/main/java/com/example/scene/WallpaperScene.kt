@@ -61,27 +61,37 @@ object LumaSceneManager : WallpaperSceneRenderer {
   private const val ASSET_FILE_NAME = "animated-wallpapers.riv"
   private const val RIVE_ANDROID_CLASS = "app.rive.runtime.kotlin.RiveAnimationView"
 
+  /**
+   * Flips to true only once the verified Rive runtime dependency and AndroidView binding
+   * are wired into [RenderArtwork]. Until then, Compose Canvas fallback always renders.
+   */
+  const val IS_RIVE_RENDERER_WIRED = false
+
   override fun inspectRiveStatus(context: Context): RiveAssetStatus {
-    val assetBundled =
-      rememberAssetExists(context, ASSET_FILE_NAME)
-    val runtimeLinked =
-      try {
-        Class.forName(RIVE_ANDROID_CLASS)
-        true
-      } catch (_: ClassNotFoundException) {
-        false
-      }
-    val active = assetBundled && runtimeLinked
+    return inspectRiveStatus(
+      assetBundled = rememberAssetExists(context, ASSET_FILE_NAME),
+      runtimeLinked = isRiveRuntimePresent(),
+    )
+  }
+
+  internal fun inspectRiveStatus(
+    assetBundled: Boolean,
+    runtimeLinked: Boolean,
+    rendererWired: Boolean = IS_RIVE_RENDERER_WIRED,
+  ): RiveAssetStatus {
+    val active = rendererWired && assetBundled && runtimeLinked
     val summary =
       when {
         active ->
-          "Rive runtime linked and animated-wallpapers.riv bundled. Rendering live .riv artboards."
-        assetBundled && !runtimeLinked ->
-          "animated-wallpapers.riv found in assets, but Rive Android SDK is not yet enabled in Gradle. Using Compose Canvas fallback."
-        !assetBundled && runtimeLinked ->
-          "Rive runtime linked, awaiting animated-wallpapers.riv in assets/. Using Compose Canvas fallback."
+          "Rive runtime wired and animated-wallpapers.riv bundled. Rendering live .riv artboards."
+        assetBundled && runtimeLinked ->
+          "animated-wallpapers.riv and Rive classes detected, but Rive renderer wiring is pending in this build. Compose Canvas fallback is active."
+        assetBundled ->
+          "animated-wallpapers.riv found in assets, but Rive integration is pending (no Rive SDK linked or wired). Compose Canvas fallback is active."
+        runtimeLinked ->
+          "Rive integration is pending (awaiting animated-wallpapers.riv in assets/ and renderer wiring). Compose Canvas fallback is active."
         else ->
-          "Using Compose Canvas motion fallback. Copy animated-wallpapers.riv to app/src/main/assets/ and enable rive-android to switch."
+          "Rive integration is pending. Compose Canvas fallback is active until animated-wallpapers.riv is copied to app/src/main/assets/ and the Rive renderer is wired."
       }
     return RiveAssetStatus(
       assetBundledInApp = assetBundled,
@@ -91,6 +101,15 @@ object LumaSceneManager : WallpaperSceneRenderer {
       targetAndroidAssetPath = TARGET_ANDROID_ASSET_PATH,
       statusSummary = summary,
     )
+  }
+
+  private fun isRiveRuntimePresent(): Boolean {
+    return try {
+      Class.forName(RIVE_ANDROID_CLASS)
+      true
+    } catch (_: ClassNotFoundException) {
+      false
+    }
   }
 
   private fun rememberAssetExists(context: Context, fileName: String): Boolean {
@@ -108,19 +127,9 @@ object LumaSceneManager : WallpaperSceneRenderer {
     preferRiveIfReady: Boolean,
     modifier: Modifier,
   ) {
-    // Until both animated-wallpapers.riv and app.rive.runtime.kotlin.RiveAnimationView are present
-    // (and preferRiveIfReady is enabled), render the deterministic Compose Canvas motion scene.
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val riveStatus = remember(context) { inspectRiveStatus(context) }
-
-    if (preferRiveIfReady && riveStatus.isRiveRenderingActive) {
-      // Extension point: when rive-android dependency + animated-wallpapers.riv are added,
-      // AndroidView hosting RiveAnimationView binds wallpaper.riveArtboardName &
-      // wallpaper.riveStateMachineName cleanly without mixing system UI overlays.
-      ComposeFallbackArtwork(wallpaper = wallpaper, interaction = interaction, modifier = modifier)
-    } else {
-      ComposeFallbackArtwork(wallpaper = wallpaper, interaction = interaction, modifier = modifier)
-    }
+    // Only ComposeFallbackArtwork is currently wired; IS_RIVE_RENDERER_WIRED remains false until
+    // rive-android + animated-wallpapers.riv AndroidView binding is implemented cleanly.
+    ComposeFallbackArtwork(wallpaper = wallpaper, interaction = interaction, modifier = modifier)
   }
 }
 

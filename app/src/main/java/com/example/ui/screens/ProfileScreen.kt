@@ -354,7 +354,24 @@ fun ProfileScreen(
             .testTag("profile_rive_status_card"),
       ) {
         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          Text("Rive Scene Engine Integration", style = MaterialTheme.typography.titleMedium)
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text("Rive Scene Engine", style = MaterialTheme.typography.titleMedium)
+            Surface(
+              color = MaterialTheme.colorScheme.surfaceContainerHigh,
+              shape = CircleShape,
+            ) {
+              Text(
+                text = if (riveStatus.isRiveRenderingActive) "RIVE ACTIVE" else "FALLBACK ACTIVE",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+              )
+            }
+          }
           Text(
             text = riveStatus.statusSummary,
             style = MaterialTheme.typography.bodyMedium,
@@ -375,7 +392,11 @@ fun ProfileScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
           ) {
-            Text("Prefer .riv scene when bundled", style = MaterialTheme.typography.bodyMedium)
+            Text(
+              text = "Prefer .riv once Rive renderer is wired",
+              style = MaterialTheme.typography.bodyMedium,
+              modifier = Modifier.weight(1f),
+            )
             Switch(
               checked = preferences.preferRiveRenderer,
               onCheckedChange = onTogglePreferRive,
